@@ -1,0 +1,12 @@
+# Sobe o Qdrant localmente (notebook de 16 GB).
+# No Google Colab não há Docker: lá usamos o modo local do qdrant-client (QDRANT_MODE=local no .env).
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    container_name: qdrant-tema2
+    ports:
+      - "6333:6333"   # API REST e painel web: http://localhost:6333/dashboard
+      - "6334:6334"   # gRPC
+    volumes:
+      - ./qdrant_storage:/qdrant/storage
+    restart: unless-stopped

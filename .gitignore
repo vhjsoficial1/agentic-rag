@@ -1,0 +1,25 @@
+# Segredos
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Índices e modelos gerados localmente
+qdrant_storage/
+qdrant_local/
+chroma_db/
+models/
+
+# LGPD baixada pelo script (registrada com data de acesso; não versionar o HTML bruto)
+data/raw/LGPD*.html
+
+# Logs de execução grandes (os resultados finais ficam em eval/results/)
+logs/
+
+# Sistema
+.DS_Store
+.ipynb_checkpoints/

@@ -1,0 +1,30 @@
+# Versões fixadas em 23/11/2026. Não atualizar sem rodar os testes e a avaliação de novo.
+
+# Orquestração do agente
+langgraph==1.2.24
+langchain-core==1.8.4
+
+# Banco vetorial
+qdrant-client==1.20.0      # servidor Qdrant v1.20.2 (docker-compose.yml) ou modo local
+chromadb==1.5.9            # só para o baseline V1
+
+# Embeddings e reranking (BGE-M3 + bge-reranker-v2-m3)
+FlagEmbedding==1.4.2
+sentence-transformers==6.3.0
+
+# LLM via API gratuita (escolher um no .env)
+groq==1.7.0
+google-genai==3.6.1
+
+# Ingestão
+pypdf==7.1.1
+python-frontmatter==1.3.0
+
+# Interface e utilidades
+streamlit==1.67.0
+python-dotenv==1.2.4
+pydantic==2.14.4
+
+# Testes e geração do PDF de exemplo
+pytest==9.2.0
+reportlab==5.1.0
