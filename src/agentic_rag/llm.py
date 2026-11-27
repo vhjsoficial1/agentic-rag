@@ -1,4 +1,129 @@
-"""Cliente de LLM: interface única para Groq, Gemini e Ollama, com saída JSON estruturada.
+"""Cliente de LLM: interface única para Groq, Gemini e Ollama.
 
-Implementação prevista para 24/11 (ver plano de projeto).
+Dois usos:
+
+- `gerar_texto(...)`  → resposta em texto livre (gerar a resposta final).
+- `gerar_json(..., Modelo)` → saída estruturada validada por pydantic (nós de decisão do grafo).
+  Se o LLM devolver JSON inválido, tentamos uma vez mais pedindo correção; se falhar de novo,
+  levantamos `RespostaInvalida`, e o nó decide o que fazer (no grafo: abster).
+
+Toda chamada devolve também latência e tokens, para o log e para a análise de custo.
+Temperatura padrão 0: reduz a variação, mas não torna o resultado 100% determinístico.
 """
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.request
+from dataclasses import dataclass
+from typing import TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+from .config import settings
+
+M = TypeVar("M", bound=BaseModel)
+
+
+class RespostaInvalida(RuntimeError):
+    """O LLM não devolveu um JSON no formato pedido, mesmo após uma nova tentativa."""
+
+
+@dataclass
+class Chamada:
+    texto: str
+    provedor: str
+    modelo: str
+    latencia_ms: float
+    tokens_entrada: int | None
+    tokens_saida: int | None
+
+    def para_log(self) -> dict:
+        return {"provedor": self.provedor, "modelo": self.modelo, "latencia_ms": round(self.latencia_ms, 1),
+                "tokens_entrada": self.tokens_entrada, "tokens_saida": self.tokens_saida}
+
+
+class ClienteLLM:
+    def __init__(self, provedor: str | None = None, modelo: str | None = None, temperatura: float | None = None):
+        self.provedor = provedor or settings.llm_provider
+        self.modelo = modelo or settings.llm_model
+        self.temperatura = settings.llm_temperature if temperatura is None else temperatura
+        if not self.modelo:
+            raise ValueError("Defina LLM_MODEL no .env (ou passe modelo=...)")
+        self._sdk = None
+
+    # ------------------------------------------------------------ chamadas por provedor
+
+    def _groq(self, sistema: str, usuario: str, json_mode: bool):
+        if self._sdk is None:
+            from groq import Groq
+            self._sdk = Groq(api_key=settings.groq_api_key)
+        extra = {"response_format": {"type": "json_object"}} if json_mode else {}
+        r = self._sdk.chat.completions.create(
+            model=self.modelo, temperature=self.temperatura,
+            messages=[{"role": "system", "content": sistema}, {"role": "user", "content": usuario}], **extra)
+        return r.choices[0].message.content, r.usage.prompt_tokens, r.usage.completion_tokens
+
+    def _gemini(self, sistema: str, usuario: str, json_mode: bool):
+        from google.genai import types
+        if self._sdk is None:
+            from google import genai
+            self._sdk = genai.Client(api_key=settings.gemini_api_key)
+        config = types.GenerateContentConfig(
+            system_instruction=sistema, temperature=self.temperatura,
+            response_mime_type="application/json" if json_mode else None)
+        r = self._sdk.models.generate_content(model=self.modelo, contents=usuario, config=config)
+        uso = r.usage_metadata
+        return r.text, getattr(uso, "prompt_token_count", None), getattr(uso, "candidates_token_count", None)
+
+    def _ollama(self, sistema: str, usuario: str, json_mode: bool):
+        corpo = {"model": self.modelo, "stream": False, "options": {"temperature": self.temperatura},
+                 "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]}
+        if json_mode:
+            corpo["format"] = "json"
+        req = urllib.request.Request(f"{settings.ollama_base_url}/api/chat", data=json.dumps(corpo).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            r = json.loads(resp.read())
+        return r["message"]["content"], r.get("prompt_eval_count"), r.get("eval_count")
+
+    def _chamar(self, sistema: str, usuario: str, json_mode: bool) -> Chamada:
+        funcao = {"groq": self._groq, "gemini": self._gemini, "ollama": self._ollama}.get(self.provedor)
+        if funcao is None:
+            raise ValueError(f"provedor desconhecido: {self.provedor}")
+        t0 = time.perf_counter()
+        texto, entrada, saida = funcao(sistema, usuario, json_mode)
+        return Chamada(texto or "", self.provedor, self.modelo, (time.perf_counter() - t0) * 1000, entrada, saida)
+
+    # ------------------------------------------------------------ interface pública
+
+    def gerar_texto(self, sistema: str, usuario: str) -> Chamada:
+        return self._chamar(sistema, usuario, json_mode=False)
+
+    def gerar_json(self, sistema: str, usuario: str, modelo_saida: type[M]) -> tuple[M, list[Chamada]]:
+        """Pede JSON no formato de `modelo_saida`. Devolve o objeto validado e as chamadas feitas (1 ou 2)."""
+        esquema = json.dumps(modelo_saida.model_json_schema(), ensure_ascii=False)
+        sistema_json = f"{sistema}\n\nResponda SOMENTE com um objeto JSON válido neste esquema:\n{esquema}"
+        chamadas = [self._chamar(sistema_json, usuario, json_mode=True)]
+        try:
+            return extrair_json(chamadas[0].texto, modelo_saida), chamadas
+        except (ValueError, ValidationError) as erro:
+            correcao = (f"{usuario}\n\nSua resposta anterior era inválida ({erro.__class__.__name__}). "
+                        f"Responda de novo, apenas com o JSON no esquema pedido.")
+            chamadas.append(self._chamar(sistema_json, correcao, json_mode=True))
+            try:
+                return extrair_json(chamadas[1].texto, modelo_saida), chamadas
+            except (ValueError, ValidationError) as erro2:
+                raise RespostaInvalida(f"JSON inválido após 2 tentativas: {erro2}") from erro2
+
+
+def extrair_json(texto: str, modelo_saida: type[M]) -> M:
+    """Aceita JSON puro ou dentro de bloco ```json ... ```, que alguns modelos insistem em usar."""
+    texto = texto.strip()
+    if texto.startswith("```"):
+        texto = texto.split("\n", 1)[1].rsplit("```", 1)[0]
+    inicio, fim = texto.find("{"), texto.rfind("}")
+    if inicio == -1 or fim == -1:
+        raise ValueError("nenhum objeto JSON encontrado")
+    return modelo_saida.model_validate(json.loads(texto[inicio:fim + 1]))
