@@ -12,7 +12,10 @@ def _doc(doc_id, versao=None):
 
 def test_le_markdown_e_pdf_com_metadados():
     docs = carregar_acervo()
-    assert len(docs) == 14
+    # 14 arquivos versionados; a LGPD (15º) só existe depois de rodar scripts/baixar_lgpd.py
+    normas_ndl = [d for d in docs if d.doc_id != "LGPD"]
+    assert len(normas_ndl) == 14
+    assert len(docs) in (14, 15)
     pdf = next(d for d in docs if d.arquivo.endswith(".pdf"))
     assert pdf.doc_id == "NDL-FIN-001" and pdf.status == "vigente"
 

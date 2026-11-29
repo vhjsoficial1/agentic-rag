@@ -65,6 +65,10 @@ else:
 !pip install -q -r requirements.txt 2>&1 | grep -v -i "warning" | tail -5"""),
     ("code", """# 5. Configuração (.env só no servidor, fora do Git)
 import torch
+# Índices no disco do servidor, numa pasta só deste kernel: o Qdrant local trava a pasta,
+# e no Drive outro kernel (ex.: o do notebook 01) pode estar segurando a mesma. Reindexar leva ~15 s.
+INDICES = f'/content/indices/kernel_{os.getpid()}'
+os.makedirs(INDICES, exist_ok=True)
 GROQ_API_KEY = segredo('GROQ_API_KEY')
 GEMINI_API_KEY = segredo('GEMINI_API_KEY')
 open('.env', 'w').write(f\"\"\"LLM_PROVIDER=groq
@@ -74,13 +78,13 @@ GROQ_API_KEY={GROQ_API_KEY}
 GEMINI_API_KEY={GEMINI_API_KEY}
 JUDGE_PROVIDER=gemini
 QDRANT_MODE=local
-QDRANT_LOCAL_PATH={PASTA}/qdrant_local
+QDRANT_LOCAL_PATH={INDICES}/qdrant_local
 QDRANT_COLLECTION=normas_nordeste
-CHROMA_PATH={PASTA}/chroma_db
+CHROMA_PATH={INDICES}/chroma_db
 DEVICE={'cuda' if torch.cuda.is_available() else 'cpu'}
 RRF_K=60
 \"\"\")
-print('GPU:', torch.cuda.is_available(), '| chaves:', {'GROQ': bool(GROQ_API_KEY), 'GEMINI': bool(GEMINI_API_KEY)})"""),
+print('Índices em', INDICES, '| GPU:', torch.cuda.is_available(), '| chaves:', {'GROQ': bool(GROQ_API_KEY), 'GEMINI': bool(GEMINI_API_KEY)})"""),
     ("code", """# 6. Reindexa (obrigatório nesta versão: os títulos das seções da LGPD mudaram). ~15 s na GPU.
 import sys, time, json; sys.path.insert(0, 'src')
 !python scripts/baixar_lgpd.py
