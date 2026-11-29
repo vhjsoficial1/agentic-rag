@@ -87,6 +87,9 @@ import sys, time, json; sys.path.insert(0, 'src')
 from agentic_rag.ingest import carregar_acervo, gerar_chunks
 from agentic_rag.index import CodificadorBGEM3, cliente_qdrant, indexar_qdrant, indexar_chroma, nome_colecao
 codificador = CodificadorBGEM3()
+# O Qdrant local só aceita um cliente por pasta: fecha o anterior se a célula for rodada de novo
+if 'client' in globals():
+    client.close()
 client = cliente_qdrant()
 docs = carregar_acervo()
 for estrategia in ('A', 'B'):
