@@ -43,6 +43,7 @@ class Settings:
     qdrant_url: str = _env("QDRANT_URL", "http://localhost:6333")
     qdrant_local_path: str = _env("QDRANT_LOCAL_PATH", "./qdrant_local")
     qdrant_collection: str = _env("QDRANT_COLLECTION", "normas_nordeste")
+    chroma_path: str = _env("CHROMA_PATH", "./chroma_db")
 
     # Modelos
     embedding_model: str = _env("EMBEDDING_MODEL", "BAAI/bge-m3")
