@@ -38,13 +38,14 @@ class Evidencia:
     pagina: int | None
     arquivo: str
     texto: str
-    score_busca: float                 # cosseno (densa) ou RRF (híbrida)
+    score_busca: float                 # cosseno (densa) ou RRF (híbrida, k = 60: máximo 2/60 ≈ 0,033)
     score_rerank: float | None = None  # sigmoide do logit do cross-encoder, de 0 a 1
 
     @property
     def citacao(self) -> str:
         pagina = f", p. {self.pagina}" if self.pagina else ""
-        return f"[{self.doc_id} v{self.versao}, {self.secao}{pagina}]"
+        versao = f" v{self.versao}" if self.versao[:1].isdigit() else ""
+        return f"[{self.doc_id}{versao}, {self.secao}{pagina}]"
 
     @property
     def score(self) -> float:
@@ -140,7 +141,9 @@ class Recuperador:
                     models.Prefetch(query=densos[0], using=VETOR_DENSO, filter=filtro, limit=k_candidatos),
                     models.Prefetch(query=esparso, using=VETOR_ESPARSO, filter=filtro, limit=k_candidatos),
                 ],
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
+                # k = 60, como no artigo original do RRF. O padrão do Qdrant é k = 2, que dá
+                # peso muito maior ao 1º lugar de cada lista.
+                query=models.RrfQuery(rrf=models.Rrf(k=settings.rrf_k)),
                 limit=limite, with_payload=True,
             ).points
         else:
@@ -161,6 +164,14 @@ class Recuperador:
 
         return ResultadoBusca(consulta, f"{modo}{'+rerank' if rerank else ''}", evidencias,
                               {k: round(v, 1) for k, v in tempos.items()})
+
+
+def aquecer(recuperador: Recuperador) -> float:
+    """Faz uma busca descartável para carregar os modelos na GPU. Rodar antes da demo.
+    Devolve o tempo gasto, em ms."""
+    t0 = time.perf_counter()
+    recuperador.buscar("aquecimento", modo="hibrida", rerank=recuperador.reranqueador is not None)
+    return (time.perf_counter() - t0) * 1000
 
 
 def busca_chroma(consulta: str, codificador: Codificador, k_final: int | None = None,

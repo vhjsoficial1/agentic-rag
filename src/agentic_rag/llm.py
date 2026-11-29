@@ -9,11 +9,16 @@ Dois usos:
 
 Toda chamada devolve também latência e tokens, para o log e para a análise de custo.
 Temperatura padrão 0: reduz a variação, mas não torna o resultado 100% determinístico.
+
+Limites do plano gratuito (Groq, gpt-oss-120b: 30 req/min, 8 mil tokens/min, 200 mil tokens/dia):
+- estouro por MINUTO (HTTP 429): espera e tenta de novo, até 6 vezes;
+- estouro DIÁRIO: levanta `LimiteDiario` na hora, para a avaliação parar e retomar depois.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.request
 from dataclasses import dataclass
@@ -28,6 +33,31 @@ M = TypeVar("M", bound=BaseModel)
 
 class RespostaInvalida(RuntimeError):
     """O LLM não devolveu um JSON no formato pedido, mesmo após uma nova tentativa."""
+
+
+class LimiteDiario(RuntimeError):
+    """A cota diária do provedor acabou. Não adianta esperar alguns segundos: retome amanhã ou troque de modelo."""
+
+
+MAX_TENTATIVAS_429 = 6
+
+
+def _eh_limite(erro: Exception) -> bool:
+    texto = f"{erro.__class__.__name__} {erro}".lower()
+    return any(t in texto for t in ("ratelimit", "rate limit", "429", "resource_exhausted", "quota"))
+
+
+def _eh_diario(erro: Exception) -> bool:
+    texto = str(erro).lower()
+    return any(t in texto for t in ("per day", "tokens per day (tpd)", "requests per day", "perday"))
+
+
+def _espera_sugerida(erro: Exception, tentativa: int) -> float:
+    """Usa o 'try again in Xs' da mensagem, se houver; senão, espera exponencial (5, 10, 20... até 60 s)."""
+    m = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", str(erro))
+    if m:
+        return float(m.group(1) or 0) * 60 + float(m.group(2)) + 1
+    return min(60.0, 5.0 * 2 ** tentativa)
 
 
 @dataclass
@@ -60,6 +90,8 @@ class ClienteLLM:
             from groq import Groq
             self._sdk = Groq(api_key=settings.groq_api_key)
         extra = {"response_format": {"type": "json_object"}} if json_mode else {}
+        if "gpt-oss" in self.modelo and settings.llm_reasoning_effort:
+            extra["reasoning_effort"] = settings.llm_reasoning_effort  # menos tokens gastos "pensando"
         r = self._sdk.chat.completions.create(
             model=self.modelo, temperature=self.temperatura,
             messages=[{"role": "system", "content": sistema}, {"role": "user", "content": usuario}], **extra)
@@ -92,9 +124,26 @@ class ClienteLLM:
         funcao = {"groq": self._groq, "gemini": self._gemini, "ollama": self._ollama}.get(self.provedor)
         if funcao is None:
             raise ValueError(f"provedor desconhecido: {self.provedor}")
-        t0 = time.perf_counter()
-        texto, entrada, saida = funcao(sistema, usuario, json_mode)
-        return Chamada(texto or "", self.provedor, self.modelo, (time.perf_counter() - t0) * 1000, entrada, saida)
+        for tentativa in range(MAX_TENTATIVAS_429):
+            t0 = time.perf_counter()
+            try:
+                texto, entrada, saida = funcao(sistema, usuario, json_mode)
+                return Chamada(texto or "", self.provedor, self.modelo, (time.perf_counter() - t0) * 1000,
+                               entrada, saida)
+            except Exception as erro:
+                if not _eh_limite(erro):
+                    raise
+                if _eh_diario(erro):
+                    raise LimiteDiario(f"{self.provedor}/{self.modelo}: {erro}") from erro
+                espera = _espera_sugerida(erro, tentativa)
+                print(f"[llm] limite por minuto atingido; esperando {espera:.0f} s (tentativa {tentativa + 1})")
+                self._dormir(espera)
+        raise RuntimeError(f"{self.provedor}/{self.modelo}: limite por minuto persistiu após "
+                           f"{MAX_TENTATIVAS_429} tentativas")
+
+    @staticmethod
+    def _dormir(segundos: float) -> None:  # separado para os testes não esperarem de verdade
+        time.sleep(segundos)
 
     # ------------------------------------------------------------ interface pública
 

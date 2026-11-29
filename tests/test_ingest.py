@@ -28,7 +28,7 @@ def test_secoes_do_pdf_com_pagina():
 
 def test_secoes_markdown_ignora_titulo_principal():
     secoes = secoes_markdown("# Título\n\nIntro.\n\n## A\n\ntexto a\n\n### B\n\ntexto b")
-    assert [s.titulo for s in secoes] == ["Apresentação", "A", "B"]
+    assert [s.titulo for s in secoes] == ["Apresentação", "A", "A > B"]
 
 
 def test_estrategia_b_tem_prefixo_com_codigo_versao_e_secao():
@@ -67,3 +67,15 @@ def test_versoes_do_trabalho_remoto_geram_chunks_distintos():
     chunks = gerar_chunks(carregar_acervo(), "B")
     versoes = {(c.versao, c.status) for c in chunks if c.doc_id == "NDL-RH-002"}
     assert versoes == {("1.0", "revogada"), ("2.0", "vigente")}
+
+
+def test_secao_de_nivel_3_leva_o_capitulo():
+    secoes = secoes_markdown("## CAPÍTULO II\n\nTexto.\n\n### Seção I\n\nArtigo.")
+    assert [s.titulo for s in secoes] == ["CAPÍTULO II", "CAPÍTULO II > Seção I"]
+
+
+def test_prefixo_sem_v_para_versao_nao_numerica():
+    from agentic_rag.ingest import Documento, Secao, prefixo
+
+    doc = Documento("LGPD", "Lei", "compilada", "vigente", None, None, "Legislação", "l.md", [Secao("Art", "x")])
+    assert prefixo(doc, "CAPÍTULO I").startswith("[LGPD] Lei > CAPÍTULO I")

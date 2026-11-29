@@ -102,15 +102,20 @@ _TITULO_MD = re.compile(r"^(#{1,3})\s+(.+?)\s*$")
 
 
 def secoes_markdown(texto: str) -> list[Secao]:
-    """Divide o Markdown nos títulos de nível 2 e 3; o título de nível 1 vira a seção 'Apresentação'."""
+    """Divide o Markdown nos títulos de nível 2 e 3; o título de nível 1 não entra (já está nos metadados).
+    Seções de nível 3 recebem o título de nível 2 na frente: "CAPÍTULO II > Seção I"."""
     secoes: list[Secao] = []
-    titulo, linhas = "Apresentação", []
+    titulo, linhas, nivel2 = "Apresentação", [], None
     for linha in texto.splitlines():
         m = _TITULO_MD.match(linha)
         if m and len(m.group(1)) >= 2:
             if "".join(linhas).strip():
                 secoes.append(Secao(titulo, "\n".join(linhas).strip()))
-            titulo, linhas = m.group(2), []
+            if len(m.group(1)) == 2:
+                nivel2 = titulo = m.group(2)
+            else:  # nível 3 leva o nível 2 junto, para a citação ter contexto
+                titulo = f"{nivel2} > {m.group(2)}" if nivel2 else m.group(2)
+            linhas = []
         elif m:  # título do documento (#): não entra no texto, já está nos metadados
             continue
         else:
@@ -200,7 +205,8 @@ def chunk_fixo(doc: Documento, tamanho: int = TAMANHO_FIXO, sobreposicao: int = 
 
 
 def prefixo(doc: Documento, secao: str) -> str:
-    return f"[{doc.doc_id} v{doc.versao}] {doc.titulo} > {secao}\n\n"
+    versao = f" v{doc.versao}" if doc.versao[:1].isdigit() else ""
+    return f"[{doc.doc_id}{versao}] {doc.titulo} > {secao}\n\n"
 
 
 def chunk_por_secao(doc: Documento, max_palavras: int = MAX_SECAO) -> list[Chunk]:

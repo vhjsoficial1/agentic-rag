@@ -29,7 +29,7 @@ CONSULTA (a cada pergunta, V3)
   Cada execução grava um log JSON com consultas, trechos, scores, decisões, latência e tokens.
 ```
 
-O diagrama completo está no plano de projeto e no slide 11 da apresentação.
+O diagrama completo está no plano de projeto e no slide 11 da apresentação. O próprio LangGraph também desenha o grafo da V3: `AgenteRAG(...).desenho_mermaid()`.
 
 ## Tecnologias
 
@@ -90,7 +90,7 @@ data/raw/          acervo: 13 normas (Markdown e 1 PDF) + LGPD (baixada por scri
 data/fontes_pdf/   fonte em Markdown dos PDFs gerados
 src/agentic_rag/   código: ingest, index, retriever, llm, agent, app, config
 notebooks/         notebooks do Google Colab (gerados por scripts/montar_notebook_*.py)
-eval/              perguntas com gabarito, scripts e resultados
+eval/              gabarito (45 de teste + 10 de calibração), montar_gabarito.py, run_eval.py
 docs/acervo.md     mapa do acervo, armadilhas e temas ausentes
 docs/estudo/       material de estudo para a arguição
 scripts/           gerar PDFs e baixar a LGPD
@@ -101,7 +101,14 @@ tests/             testes automáticos
 
 ### No Google Colab (recomendado)
 
-Abra `notebooks/01_indexacao_e_busca.ipynb` no Colab, ative a GPU T4 e cadastre as chaves em **Secrets** (`GROQ_API_KEY`, `GEMINI_API_KEY` e, se o repositório for privado, `GITHUB_TOKEN`). O notebook instala tudo, baixa a LGPD, indexa e compara as buscas. Índices e resultados ficam no Google Drive.
+Funciona pelo navegador ou pela extensão do Colab no VS Code (as chaves vêm dos Secrets ou de uma caixa de digitação; nunca ficam no arquivo). Ative a GPU T4.
+
+| Notebook | O que faz |
+|---|---|
+| `01_indexacao_e_busca.ipynb` | Indexa e compara busca densa × híbrida × híbrida + reranking |
+| `02_variantes_e_avaliacao.ipynb` | Reindexa, calibra o limiar, mostra a V3 passo a passo, avalia as 4 variantes, roda o juiz e gera a tabela de métricas |
+
+Índices e resultados ficam no Google Drive. A avaliação é retomável e cabe em dois dias de cota gratuita do Groq (V3 e V2 no primeiro, V1' e V1 no segundo).
 
 ### Localmente
 
@@ -126,6 +133,11 @@ pytest -q
 
 # 6. Indexar com os modelos reais (baixa ~4 GB na primeira vez)
 PYTHONPATH=src python -m agentic_rag.index --estrategia todas --chroma
+
+# 7. Calibrar, avaliar e calcular métricas (retomável)
+PYTHONPATH=src python eval/run_eval.py calibrar
+PYTHONPATH=src python eval/run_eval.py rodar --variantes V3 V2 --limiar 0.1
+PYTHONPATH=src python eval/run_eval.py metricas
 ```
 
 ## Status
@@ -134,10 +146,10 @@ PYTHONPATH=src python -m agentic_rag.index --estrategia todas --chroma
 |---|---|---|
 | 23/11 | Estrutura do repositório e acervo | concluído |
 | 24/11 | Ingestão, indexação, busca, cliente de LLM, notebook Colab | concluído em 27/11 (falta rodar no Colab) |
-| 25/11 | V1 e V1', rascunho do gabarito | — |
-| 26/11 | V2 e grafo da V3 | — |
-| 27/11 | Interface, logs, calibração | — |
-| 28/11 | Avaliação completa | — |
+| 25/11 | V1 e V1', gabarito | concluído em 28/11 |
+| 26/11 | V2 e grafo da V3 | concluído em 28/11 |
+| 27/11 | Interface, logs, calibração | logs e calibração em 28/11; interface pendente |
+| 28/11 | Avaliação completa | código pronto; execução no Colab em 29 e 30/11 |
 
 ## Contribuições
 

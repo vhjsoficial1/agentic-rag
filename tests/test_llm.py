@@ -51,3 +51,40 @@ def test_exige_modelo_configurado():
 def test_log_da_chamada():
     log = Chamada("x", "gemini", "m", 123.456, 50, 10).para_log()
     assert log == {"provedor": "gemini", "modelo": "m", "latencia_ms": 123.5, "tokens_entrada": 50, "tokens_saida": 10}
+
+
+def _cliente_com_erros(monkeypatch, erros_antes, resposta='{"suficiente": true, "motivo": "ok"}'):
+    cliente = ClienteLLM(provedor="groq", modelo="modelo-de-teste")
+    fila = list(erros_antes)
+
+    def falso(sistema, usuario, json_mode):
+        if fila:
+            raise fila.pop(0)
+        return resposta, 10, 5
+
+    monkeypatch.setattr(cliente, "_groq", falso)
+    esperas = []
+    monkeypatch.setattr(cliente, "_dormir", lambda s: esperas.append(s))
+    return cliente, esperas
+
+
+def test_espera_e_tenta_de_novo_no_limite_por_minuto(monkeypatch):
+    erro = RuntimeError("Error code: 429 - Rate limit reached ... tokens per minute (TPM). Please try again in 7.5s")
+    cliente, esperas = _cliente_com_erros(monkeypatch, [erro, erro])
+    obj, _ = cliente.gerar_json("s", "u", Decisao)
+    assert obj.suficiente and esperas == [8.5, 8.5]
+
+
+def test_limite_diario_para_na_hora(monkeypatch):
+    from agentic_rag.llm import LimiteDiario
+    erro = RuntimeError("Error code: 429 - Rate limit reached on tokens per day (TPD): Limit 200000")
+    cliente, esperas = _cliente_com_erros(monkeypatch, [erro])
+    with pytest.raises(LimiteDiario):
+        cliente.gerar_texto("s", "u")
+    assert esperas == []
+
+
+def test_erro_que_nao_e_limite_sobe_direto(monkeypatch):
+    cliente, _ = _cliente_com_erros(monkeypatch, [ValueError("chave inválida")])
+    with pytest.raises(ValueError):
+        cliente.gerar_texto("s", "u")

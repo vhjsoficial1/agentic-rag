@@ -90,3 +90,13 @@ def test_chroma_v1(tmp_path, chunks_b, codificador):
     r = busca_chroma("HOE habilitação operador empilhadeira", codificador, caminho=str(tmp_path / "chroma"))
     assert len(r.evidencias) == 5
     assert all(e.doc_id != "NDL-RH-002" or e.versao == "2.0" for e in r.evidencias)
+
+
+def test_rrf_usa_k_60(recuperador):
+    r = recuperador.buscar("férias", modo="hibrida", rerank=False)
+    assert r.evidencias[0].score_busca <= 2 / 60 + 1e-9   # Qdrant conta a posição a partir de 0; com k = 2 seria 1,0
+
+
+def test_aquecer(recuperador):
+    from agentic_rag.retriever import aquecer
+    assert aquecer(recuperador) > 0

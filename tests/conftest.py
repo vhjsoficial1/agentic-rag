@@ -61,3 +61,64 @@ def codificador():
 @pytest.fixture
 def reranqueador():
     return ReranqueadorFalso()
+
+
+# ---------------------------------------------------------------- LLM falso e recuperador pronto
+
+class LLMFalso:
+    """Responde conforme a etiqueta do prompt de sistema ([CLASSIFICAR], [GERAR]...). Conta as chamadas."""
+
+    def __init__(self, gerar_resposta=None, invalido_em=None):
+        self.chamadas_por_no = {}
+        self.gerar_resposta = gerar_resposta or (lambda usuario: "Conforme o trecho, a regra é esta.")
+        self.invalido_em = invalido_em
+
+    def gerar_json(self, sistema, usuario, modelo_saida):
+        from agentic_rag.llm import Chamada, RespostaInvalida
+
+        no = sistema.split("]")[0].strip("[")
+        self.chamadas_por_no[no] = self.chamadas_por_no.get(no, 0) + 1
+        if no == self.invalido_em:
+            raise RespostaInvalida("simulado")
+        pergunta = usuario.split("\n")[0]
+        if no == "CLASSIFICAR":
+            if "Copa" in pergunta or "senha de administrador" in pergunta:
+                dados = {"tipo": "fora_de_escopo"}
+            elif "férias" in pergunta and "home office" in pergunta:
+                dados = {"tipo": "composta"}
+            else:
+                dados = {"tipo": "simples"}
+        elif no == "DECOMPOR":
+            dados = {"subperguntas": ["Posso vender dias de férias?", "Quantos dias posso trabalhar em home office?"]}
+        elif no == "AVALIAR":
+            dados = {"suficiente": "odontol" not in pergunta, "faltando": "plano odontológico"}
+        elif no == "REFORMULAR":
+            dados = {"consultas": ["benefício odontológico dentista"]}
+        elif no == "GERAR":
+            if "odontol" in pergunta:
+                dados = {"encontrado": False, "resposta": "", "citacoes": []}
+            else:
+                dados = {"encontrado": True, "resposta": self.gerar_resposta(usuario), "citacoes": [1, 99]}
+        elif no == "JUIZ":
+            dados = {"correta": True, "completa": True, "fiel": True, "justificativa": "ok"}
+        elif no == "VERIFICAR":
+            resposta = usuario.split("Trechos citados")[0]
+            dados = {"sustentada": "90 dias" not in resposta, "afirmacoes_sem_suporte": []}
+        else:
+            raise ValueError(no)
+        return modelo_saida.model_validate(dados), [Chamada("{}", "falso", "falso", 1.0, 100, 10)]
+
+
+@pytest.fixture
+def recuperador_falso(tmp_path):
+    from qdrant_client import QdrantClient
+
+    from agentic_rag.index import indexar_qdrant, nome_colecao
+    from agentic_rag.ingest import carregar_acervo, gerar_chunks
+    from agentic_rag.retriever import Recuperador
+
+    client = QdrantClient(path=str(tmp_path / "qdrant_agente"))
+    codificador = CodificadorFalso()
+    indexar_qdrant(gerar_chunks(carregar_acervo(), "B"), codificador, client, nome_colecao("B"))
+    yield Recuperador(client, codificador, ReranqueadorFalso(), "B")
+    client.close()

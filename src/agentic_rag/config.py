@@ -30,6 +30,7 @@ class Settings:
     llm_provider: str = _env("LLM_PROVIDER", "groq")
     llm_model: str = _env("LLM_MODEL")
     llm_temperature: float = float(_env("LLM_TEMPERATURE", "0"))
+    llm_reasoning_effort: str = _env("LLM_REASONING_EFFORT", "low")   # só para modelos de raciocínio (gpt-oss)
     groq_api_key: str = _env("GROQ_API_KEY")
     gemini_api_key: str = _env("GEMINI_API_KEY")
     ollama_base_url: str = _env("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -53,8 +54,9 @@ class Settings:
     # Recuperação
     top_k_candidatos: int = int(_env("TOP_K_CANDIDATOS", "20"))
     top_k_final: int = int(_env("TOP_K_FINAL", "5"))
-    limiar_reranker: float = float(_env("LIMIAR_RERANKER", "0.5"))
+    limiar_reranker: float = float(_env("LIMIAR_RERANKER", "0.1"))
     max_reformulacoes: int = int(_env("MAX_REFORMULACOES", "2"))
+    rrf_k: int = int(_env("RRF_K", "60"))
 
 
 settings = Settings()

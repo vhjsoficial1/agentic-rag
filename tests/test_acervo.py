@@ -24,6 +24,8 @@ TERMOS_AUSENTES = [
     "licença-maternidade", "licença-paternidade", "dress code", "vestimenta",
     "aviso prévio", "plano de carreira", "aniversário", "patrocínio",
     "redes sociais", "farmácia", "horário do refeitório",
+    # calibração
+    "funeral", "previdência privada", "indicação de candidatos", "pet", "vacina",
 ]
 
 
