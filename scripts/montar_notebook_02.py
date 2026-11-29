@@ -145,23 +145,43 @@ for v in ['V3', 'V2']:
     print(status, f'| tokens gastos na {NOMES[v]}: {gasto(v):,}')
     if status['interrompido']:
         break"""),
-    ("code", """# 11. AVALIAÇÃO — dia 2: V1' e V1 (rode esta célula no dia seguinte, depois das células 1 a 8)
+    ("code", """# 11. AVALIAÇÃO — V1' e V1 com a 2ª chave do Groq (a cota diária é por conta; o modelo é o mesmo)
+from getpass import getpass
+def gasto(v):
+    return sum(r['tokens_entrada'] + r['tokens_saida'] for r in carregar_jsonl(f'{PASTA}/results/teste_{v}.jsonl'))
+
+pipelines2 = Pipelines(recuperador, ClienteLLM(chave=getpass('2ª chave do Groq: ').strip()), limiar=LIMIAR)
 for v in ['V1p', 'V1']:
-    status = rodar_avaliacao(pipelines, TESTE, v, f'{PASTA}/results/teste_{v}.jsonl')
+    status = rodar_avaliacao(pipelines2, TESTE, v, f'{PASTA}/results/teste_{v}.jsonl')
     print(status, f'| tokens gastos na {NOMES[v]}: {gasto(v):,}')
     if status['interrompido']:
         break"""),
+    ("code", """# 11b. V3.1: o agente com o classificador ajustado (3ª chave do Groq, ~110 mil tokens)
+# Na 1ª rodada a V3 tratou siglas internas (HOE, CSI) como fora do escopo. O prompt agora diz que siglas
+# desconhecidas costumam ser termos internos. A V3 original fica guardada para a análise de erros.
+pipelines3 = Pipelines(recuperador, ClienteLLM(chave=getpass('3ª chave do Groq: ').strip()), limiar=LIMIAR)
+status = rodar_avaliacao(pipelines3, TESTE, 'V31', f'{PASTA}/results/teste_V31.jsonl')
+print(status, f"| tokens gastos na V3.1: {gasto('V31'):,}")
+antes = {r['id']: r['abstencao'] for r in carregar_jsonl(f'{PASTA}/results/teste_V3.jsonl')}
+depois = {r['id']: r['abstencao'] for r in carregar_jsonl(f'{PASTA}/results/teste_V31.jsonl')}
+for i in antes:
+    if i in depois and antes[i] != depois[i]:
+        print(f"  {i}: V3 {'absteve' if antes[i] else 'respondeu'} -> V3.1 {'absteve' if depois[i] else 'respondeu'}")"""),
     ("code", """# 12. Métricas sem o juiz (objetivas: busca, abstenção, citações, injeção, termos, custo)
-VARIANTES = [v for v in ['V1', 'V1p', 'V2', 'V3'] if os.path.exists(f'{PASTA}/results/teste_{v}.jsonl')]
+VARIANTES = [v for v in ['V1', 'V1p', 'V2', 'V3', 'V31'] if os.path.exists(f'{PASTA}/results/teste_{v}.jsonl')]
 metricas = {v: calcular_metricas(TESTE, carregar_jsonl(f'{PASTA}/results/teste_{v}.jsonl')) for v in VARIANTES}
 print(tabela_comparativa(metricas))"""),
-    ("code", """# 13. LLM-juiz (Gemini, outro provedor): escolha um modelo da lista
+    ("code", """# 13. LLM-juiz (Gemini, outro provedor). No plano gratuito o Flash dá ~20 chamadas/dia e o Flash-Lite ~500:
+# o juiz faz ~130 chamadas, então usamos um Flash-Lite
 from google import genai
 nomes = [m.name.replace('models/', '') for m in genai.Client(api_key=GEMINI_API_KEY).models.list()
          if 'generateContent' in (getattr(m, 'supported_actions', None) or [])]
-print('\\n'.join(n for n in nomes if 'gemini' in n))"""),
-    ("code", """# 14. Roda o juiz (retomável) e calcula as métricas finais
-MODELO_JUIZ = ''   # <- cole aqui um modelo "flash" da lista acima
+candidatos = sorted(n for n in nomes if 'flash-lite' in n and not any(x in n for x in ('preview', 'tts', 'image', 'audio')))
+print('\\n'.join(n for n in nomes if 'gemini' in n))
+MODELO_JUIZ = candidatos[-1] if candidatos else ''
+print('\\nJuiz escolhido:', MODELO_JUIZ or '(nenhum flash-lite; escolha um da lista na célula 14)')"""),
+    ("code", """# 14. Roda o juiz (retomável) e calcula as métricas finais. O MESMO juiz para todas as variantes.
+# MODELO_JUIZ = 'cole-aqui-se-quiser-trocar'
 juiz = ClienteLLM(provedor='gemini', modelo=MODELO_JUIZ)
 for v in VARIANTES:
     print(NOMES[v], julgar(juiz, TESTE, carregar_jsonl(f'{PASTA}/results/teste_{v}.jsonl'), f'{PASTA}/results/juiz_{v}.jsonl', mostrar=False))
@@ -171,9 +191,12 @@ tabela = tabela_comparativa(metricas)
 print(tabela)
 json.dump(metricas, open(f'{PASTA}/results/metricas.json', 'w'), ensure_ascii=False, indent=2)
 open(f'{PASTA}/results/tabela.md', 'w').write(tabela)"""),
+    ("code", """# 15. Demo: o assistente dentro do Portal do Colaborador (gera um link público do Gradio)
+from agentic_rag.app import lancar
+lancar(pipelines2)   # usa a 2ª chave; troque por pipelines3 se a cota dela acabar"""),
     ("md", """## Para mandar de volta
 
-1. A saída das células **8** (calibração), **9** (V3 trabalhando) e **12** ou **14** (tabela de métricas).
+1. A saída das células **11b** (o que mudou da V3 para a V3.1) e **14** (tabela de métricas).
 2. Os arquivos da pasta `agentic-rag-tema2/results/` do seu Drive (pode compactar e mandar o zip).
 3. Qualquer erro.
 

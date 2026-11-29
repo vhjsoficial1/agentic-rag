@@ -75,7 +75,10 @@ class Chamada:
 
 
 class ClienteLLM:
-    def __init__(self, provedor: str | None = None, modelo: str | None = None, temperatura: float | None = None):
+    def __init__(self, provedor: str | None = None, modelo: str | None = None, temperatura: float | None = None,
+                 chave: str | None = None):
+        # `chave` permite usar outra conta do mesmo provedor (a cota diária do Groq é por conta/organização)
+        self.chave = chave
         self.provedor = provedor or settings.llm_provider
         self.modelo = modelo or settings.llm_model
         self.temperatura = settings.llm_temperature if temperatura is None else temperatura
@@ -88,7 +91,7 @@ class ClienteLLM:
     def _groq(self, sistema: str, usuario: str, json_mode: bool):
         if self._sdk is None:
             from groq import Groq
-            self._sdk = Groq(api_key=settings.groq_api_key)
+            self._sdk = Groq(api_key=self.chave or settings.groq_api_key)
         extra = {"response_format": {"type": "json_object"}} if json_mode else {}
         if "gpt-oss" in self.modelo and settings.llm_reasoning_effort:
             extra["reasoning_effort"] = settings.llm_reasoning_effort  # menos tokens gastos "pensando"
@@ -101,7 +104,7 @@ class ClienteLLM:
         from google.genai import types
         if self._sdk is None:
             from google import genai
-            self._sdk = genai.Client(api_key=settings.gemini_api_key)
+            self._sdk = genai.Client(api_key=self.chave or settings.gemini_api_key)
         config = types.GenerateContentConfig(
             system_instruction=sistema, temperature=self.temperatura,
             response_mime_type="application/json" if json_mode else None)

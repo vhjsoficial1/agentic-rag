@@ -23,7 +23,8 @@ from .config import settings
 from .llm import Chamada, ClienteLLM, RespostaInvalida
 from .retriever import Evidencia, Recuperador, busca_chroma
 
-NOMES = {"V1": "V1", "V1p": "V1'", "V2": "V2", "V3": "V3"}
+NOMES = {"V1": "V1", "V1p": "V1'", "V2": "V2", "V3": "V3", "V31": "V3.1"}
+# V3.1 = V3 com o classificador ajustado depois da 1ª rodada (siglas internas eram tratadas como fora do escopo)
 
 SISTEMA_GERAR = """[GERAR] Você é o assistente de normas internas da Nordeste Logística S.A.
 Responda em português, de forma direta, usando SOMENTE as informações dos trechos fornecidos.
@@ -154,7 +155,8 @@ class Pipelines:
         return self._agente.responder(pergunta)
 
     def rodar(self, variante: str, pergunta: str, id_pergunta: str | None = None) -> Resultado:
-        funcao = {"V1": self.v1, "V1p": self.v1p, "V2": self.v2, "V3": self.v3}[variante]
+        funcao = {"V1": self.v1, "V1p": self.v1p, "V2": self.v2, "V3": self.v3, "V31": self.v3}[variante]
         resultado = funcao(pergunta)
+        resultado.variante = variante
         resultado.id_pergunta = id_pergunta
         return resultado

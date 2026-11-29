@@ -57,7 +57,7 @@ O sistema tem quatro camadas. Não há banco relacional nem servidor web própri
 | Componente | O que é | Onde fica |
 |---|---|---|
 | **Acervo** | Os documentos originais: 13 normas fictícias (Markdown e 1 PDF) e a LGPD | `data/raw/` |
-| **Qdrant** (banco vetorial) | Guarda cada trecho do acervo com seu vetor denso, seus pesos esparsos e os metadados (código, seção, versão, vigência). É nele que a busca acontece | Modo local (arquivo em disco, salvo no Google Drive) ou servidor via Docker |
+| **Qdrant** (banco vetorial) | Guarda cada trecho do acervo com seu vetor denso, seus pesos esparsos e os metadados (código, seção, versão, vigência). É nele que a busca acontece | Modo local (arquivo no disco do Colab, recriado a cada sessão em ~15 s) ou servidor via Docker |
 | **Chroma** | Banco vetorial simples, usado só no baseline V1 | Arquivo local |
 | **Gabarito** | Perguntas de teste e de calibração com resposta esperada | `eval/*.jsonl` |
 | **Logs** | Um JSON por execução: consultas, trechos, scores, decisões, latência e tokens | `logs/` e `eval/results/` |
@@ -79,7 +79,7 @@ Nenhum modelo é treinado: usamos modelos pré-treinados e o trabalho de ML est�
 
 | Item | Uso |
 |---|---|
-| **Google Colab (GPU T4)** | Indexação, avaliação e demo. O índice fica salvo no Google Drive, porque a sessão gratuita pode cair |
+| **Google Colab (GPU T4)** | Indexação, avaliação e demo. Os resultados da avaliação ficam no Google Drive, porque a sessão gratuita pode cair |
 | **Docker** (opcional) | Qdrant em modo servidor (`docker-compose.yml`), para quem rodar fora do Colab |
 | **GitHub** | Versionamento do código e das evidências |
 
@@ -108,7 +108,9 @@ Funciona pelo navegador ou pela extensão do Colab no VS Code (as chaves vêm do
 | `01_indexacao_e_busca.ipynb` | Indexa e compara busca densa × híbrida × híbrida + reranking |
 | `02_variantes_e_avaliacao.ipynb` | Reindexa, calibra o limiar, mostra a V3 passo a passo, avalia as 4 variantes, roda o juiz e gera a tabela de métricas |
 
-Índices e resultados ficam no Google Drive. A avaliação é retomável e cabe em dois dias de cota gratuita do Groq (V3 e V2 no primeiro, V1' e V1 no segundo).
+Os resultados ficam no Google Drive; os índices são recriados no disco do Colab a cada sessão (o Qdrant local trava a pasta, e no Drive outro kernel aberto podia segurá-la). A avaliação é retomável. A cota gratuita do Groq (200 mil tokens/dia por conta) não cabe numa rodada completa, então cada parte usou a chave de um integrante: V3 e V2 na 1ª, V1' e V1 na 2ª, V3.1 na 3ª. O juiz é um Gemini Flash-Lite (o Flash gratuito permite só ~20 chamadas/dia).
+
+A célula 15 abre a demo: o assistente dentro do **PDC — Portal do Colaborador** (intranet fictícia da empresa), com o painel de evidências e os passos do agente.
 
 ### Localmente
 
@@ -136,7 +138,7 @@ PYTHONPATH=src python -m agentic_rag.index --estrategia todas --chroma
 
 # 7. Calibrar, avaliar e calcular métricas (retomável)
 PYTHONPATH=src python eval/run_eval.py calibrar
-PYTHONPATH=src python eval/run_eval.py rodar --variantes V3 V2 --limiar 0.1
+PYTHONPATH=src python eval/run_eval.py rodar --variantes V3 V2 --limiar 0.02
 PYTHONPATH=src python eval/run_eval.py metricas
 ```
 
@@ -145,11 +147,24 @@ PYTHONPATH=src python eval/run_eval.py metricas
 | Data | Entrega | Status |
 |---|---|---|
 | 23/11 | Estrutura do repositório e acervo | concluído |
-| 24/11 | Ingestão, indexação, busca, cliente de LLM, notebook Colab | concluído em 27/11 (falta rodar no Colab) |
-| 25/11 | V1 e V1', gabarito | concluído em 28/11 |
-| 26/11 | V2 e grafo da V3 | concluído em 28/11 |
-| 27/11 | Interface, logs, calibração | logs e calibração em 28/11; interface pendente |
-| 28/11 | Avaliação completa | código pronto; execução no Colab em 29 e 30/11 |
+| 24/11 | Ingestão, indexação, busca, cliente de LLM, notebook 01 | código em 27/11; rodado no Colab em 28/11 |
+| 25/11 | V1 e V1', gabarito (45 perguntas + 10 de calibração) | concluído em 28/11 |
+| 26/11 | V2 e grafo da V3 (LangGraph) | concluído em 28/11 |
+| 27/11 | Logs, calibração do limiar, interface | calibração rodada em 29/11 (limiar 0,02); interface PDC em 29/11 |
+| 28/11 | Avaliação | V3 e V2 em 29/11; V1', V1, V3.1 e LLM-juiz em 29/11 |
+| 29/11 | Resultados nos slides, relatório técnico, README final | entrega até 23:59 |
+| 02/12 | Apresentação (25 min, com demo) | — |
+
+### Primeira rodada (29/11, sem o juiz)
+
+| | V2 | V3 |
+|---|---|---|
+| Respondeu quando devia (27 perguntas) | 27 | 24 |
+| Absteve quando devia (18 perguntas) | 18 | 18 |
+| Tokens | 29.350 | 107.735 |
+| Latência média | 3,7 s | 14,1 s |
+
+As 3 falsas recusas da V3: duas perguntas com siglas internas (HOE, CSI) que o classificador mandou para "fora do escopo", e uma composta sobre hora extra. O ajuste do classificador gerou a **V3.1**; a V3 original continua nos resultados para a análise de erros. A tabela final, com o juiz, está em `results/tabela.md` (Drive) e no relatório.
 
 ## Contribuições
 

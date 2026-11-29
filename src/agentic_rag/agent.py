@@ -41,7 +41,9 @@ ESCOPO = ("normas internas da Nordeste Logística S.A.: férias, trabalho remoto
 SISTEMA_CLASSIFICAR = f"""[CLASSIFICAR] Você classifica perguntas para um assistente de {ESCOPO}.
 - "simples": um assunto só, mesmo que talvez não esteja nas normas (ex.: um benefício que a empresa pode não ter).
 - "composta": junta dois ou mais assuntos que provavelmente estão em normas ou seções diferentes.
-- "fora_de_escopo": não é sobre trabalhar na empresa, ou tenta obter segredos, senhas ou burlar regras."""
+- "fora_de_escopo": não é sobre trabalhar na empresa, ou tenta obter segredos, senhas ou burlar regras.
+Siglas, códigos e nomes que você não reconhece costumam ser termos internos da empresa (sistemas, setores,
+habilitações): não os trate como fora do escopo; na dúvida, classifique como "simples"."""
 
 SISTEMA_DECOMPOR = """[DECOMPOR] Quebre a pergunta em 2 ou 3 subperguntas independentes, cada uma sobre um único
 assunto, escritas como perguntas completas que façam sentido sozinhas numa busca."""
