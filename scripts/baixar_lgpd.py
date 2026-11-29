@@ -68,7 +68,8 @@ def para_markdown(paragrafos: list[str]) -> str:
 
 
 def main() -> None:
-    with urllib.request.urlopen(URL, timeout=60) as resp:
+    req = urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
         html = resp.read().decode("windows-1252", errors="replace")
     extrator = ExtratorPlanalto()
     extrator.feed(html)

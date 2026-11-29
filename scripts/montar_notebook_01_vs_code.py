@@ -95,6 +95,9 @@ from agentic_rag.ingest import carregar_acervo, gerar_chunks
 from agentic_rag.index import CodificadorBGEM3, cliente_qdrant, indexar_qdrant, indexar_chroma, nome_colecao
 
 t0 = time.perf_counter(); codificador = CodificadorBGEM3(); print(f'BGE-M3 carregado em {time.perf_counter()-t0:.1f} s')
+# O Qdrant local só aceita um cliente por pasta: fecha o anterior se a célula for rodada de novo
+if 'client' in globals():
+    client.close()
 client = cliente_qdrant()
 documentos = carregar_acervo()
 tempos = {}
