@@ -203,14 +203,6 @@ A célula 15 do notebook 02 abre o assistente **"Pergunte às Normas"** dentro d
 | 29/11 | Slides, relatório técnico, README e evidências | concluído |
 | 02/12 | Apresentação (25 min, com demo) | — |
 
-## Contribuições
-
-| Integrante | Papel |
-|---|---|
-| Gabriel Francisco | *(preencher)* |
-| Julia Iervese | *(preencher)* |
-| Vitor Hugo | *(preencher)* |
-
 ## Uso de IA generativa e adaptações
 
 Conforme exigido pelo enunciado:
